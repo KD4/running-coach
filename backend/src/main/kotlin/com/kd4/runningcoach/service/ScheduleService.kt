@@ -21,6 +21,7 @@ class ScheduleService(
     private val userProfileRepository: UserProfileRepository,
     private val paceCalculator: PaceCalculator,
     private val danielsPlanGenerator: DanielsPlanGenerator,
+    private val nsmPlanGenerator: NsmPlanGenerator,
 ) {
 
     private val userCache = Caffeine.newBuilder()
@@ -126,7 +127,7 @@ class ScheduleService(
         return MonthlyScheduleResponse(year = year, month = month, days = days)
     }
 
-    // ScheduleService에 추가 (Task 5에서 NSM 분기 확장)
+    /** 레이스 당일(RACE)과 대회 이후 처리를 담당하고, 그 외엔 훈련 스타일에 맞는 제너레이터로 위임한다. */
     private fun workoutForDate(data: ProfileData, date: LocalDate, currentWeek: Int, totalWeeks: Int): WorkoutDto? {
         if (date.isAfter(data.targetDate)) return null
         if (date == data.targetDate) {
@@ -138,8 +139,11 @@ class ScheduleService(
                 description = "레이스 데이!",
             )
         }
-        return danielsPlanGenerator.workoutForDate(data, date, currentWeek, totalWeeks)
+        return generatorFor(data).workoutForDate(data, date, currentWeek, totalWeeks)
     }
+
+    private fun generatorFor(data: ProfileData): PlanGenerator =
+        if (data.trainingStyle == "NSM") nsmPlanGenerator else danielsPlanGenerator
 
     private fun calculateCalories(
         bodyWeight: Double,
@@ -161,6 +165,7 @@ class ScheduleService(
             "EASY", "AR" -> trainingBurn
             "TEMPO", "PACE_RUN" -> trainingBurn
             "INTERVAL" -> trainingBurn
+            "SUB_T" -> trainingBurn
             "LONG" -> trainingBurn
             "RACE" -> trainingBurn
             else -> trainingBurn
@@ -221,6 +226,9 @@ class ScheduleService(
             longRunDay = p.longRunDay,
             bodyWeight = p.bodyWeight,
             targetWeight = p.targetWeight,
+            trainingStyle = p.trainingStyle ?: "DANIELS",
+            recentRaceEvent = p.recentRaceEvent,
+            recentRaceTimeSeconds = p.recentRaceTimeSeconds,
         )
     }
 }
