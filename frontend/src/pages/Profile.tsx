@@ -8,7 +8,7 @@ import { useDataCache } from '../contexts/DataCacheContext';
 import { List, ListRow, Paragraph, Spacing, Loader, Top, Border, BottomSheet } from '@toss/tds-mobile';
 import { adaptive } from '@toss/tds-colors';
 import { css } from '@emotion/react';
-import { DAYS, EVENTS, formatTime } from '../constants/workout';
+import { DAYS, EVENTS, formatTime, RECORD_EVENTS, TRAINING_STYLE_LABELS } from '../constants/workout';
 import { color, layout } from '../styles/tokens';
 import ProfileWizard from '../components/wizard/ProfileWizard';
 import type { WizardFormData } from '../components/wizard/types';
@@ -49,6 +49,44 @@ function profileToWizardData(p: ProfileResponse): WizardFormData {
     recentRaceSeconds: String(rt.s),
   };
 }
+
+const DANIELS_FAQ = [
+  {
+    q: '훈련 스케줄은 어떤 근거로 만들어지나요?',
+    a: '최근 레이스 기록으로 현재 실력(VDOT)을 계산하고, 다니엘스 훈련법의 검증된 강도 비율을 적용해요. Easy, Tempo, Interval 등 훈련 구간별 적정 페이스가 자동으로 산출돼요. 기록이 없다면 목표 기록을 기준으로 계산해요.',
+  },
+  {
+    q: '18주 동안 훈련 강도가 어떻게 바뀌나요?',
+    a: '기초 → 발전 → 강화 → 테이퍼링 순서로 진행돼요. 매 4주마다 훈련 볼륨을 조정하고, 피크 주차 이후 테이퍼링 기간에는 강도를 유지하면서 볼륨을 줄여 대회 당일 최상의 컨디션을 만들어요.',
+  },
+  {
+    q: '18주가 안 남았는데 괜찮나요?',
+    a: '남은 기간에 맞춰 훈련 단계를 자동으로 조정해드려요. 다만 부상 방지와 충분한 테이퍼링을 위해 12주 이상 여유를 두는 걸 권장해요.',
+  },
+  {
+    q: '테이퍼링이 뭔가요?',
+    a: '대회 2~3주 전 훈련량을 줄여 몸을 회복시키는 과정이에요. 훈련 강도는 유지하면서 볼륨만 줄여서, 누적된 피로를 풀고 대회 당일 최고의 퍼포먼스를 낼 수 있도록 도와줘요.',
+  },
+];
+
+const NSM_FAQ = [
+  {
+    q: 'NSM 훈련이 뭔가요?',
+    a: '역치(젖산이 급격히 쌓이기 시작하는 강도)보다 살짝 낮은 서브T 강도를 짧은 휴식과 함께 반복하는 노르웨이식 훈련법이에요. 한 번에 몰아붙이는 대신, 회복 가능한 자극을 꾸준히 쌓아 유산소 능력을 키워요.',
+  },
+  {
+    q: '이지런이 왜 이렇게 느린가요?',
+    a: '빠른 날을 살리려면 쉬운 날이 정말 쉬워야 해요. 이지런은 최대심박 70% 이하가 기준이라 페이스표보다 느려도 괜찮아요. 다음 서브T 훈련이 잘 되면 성공한 이지런이에요.',
+  },
+  {
+    q: '훈련 페이스는 어떻게 정해지나요?',
+    a: '최근 레이스 기록으로 현재 실력(VDOT)을 계산하고, 3분 반복은 15K, 6분 반복은 30K, 10분 반복은 마라톤 등가 페이스로 잡아요. 기록이 좋아지면 프로필에서 갱신해주세요. 페이스가 자동으로 재보정돼요.',
+  },
+  {
+    q: '대회가 다가오면 어떻게 바뀌나요?',
+    a: '대회 6주 전부터 종목에 맞는 훈련이 들어가요. 마라톤은 롱런에 마라톤 페이스 블록이, 10K·하프는 레이스 페이스 반복이 추가되고, 마지막 1~2주는 볼륨을 줄여 대회 당일 컨디션을 끌어올려요.',
+  },
+];
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -203,8 +241,21 @@ export default function Profile() {
           </div>
         )}
 
+        {profile.recentRaceTimeSeconds == null && (
+          <div css={recordBannerStyle} onClick={() => setEditing(true)}>
+            <Paragraph typography="st7" css={css`color: #3182f6; font-weight: 600;`}>
+              최근 레이스 기록을 입력하면 페이스가 더 정확해져요 →
+            </Paragraph>
+          </div>
+        )}
+
         {/* 프로필 정보 */}
         <List>
+          <ListRow
+            contents={<ListRow.Texts type="1RowTypeA" top="훈련 스타일" topProps={{ color: adaptive.grey800 }} />}
+            right={<ListRow.Texts type="Right1RowTypeA" top={TRAINING_STYLE_LABELS[profile.trainingStyle ?? 'DANIELS'] ?? '다니엘스'} topProps={{ color: adaptive.grey700 }} />}
+            verticalPadding="large"
+          />
           <ListRow
             contents={<ListRow.Texts type="1RowTypeA" top="목표 대회" topProps={{ color: adaptive.grey800 }} />}
             right={<ListRow.Texts type="Right1RowTypeA" top={eventLabel} topProps={{ color: adaptive.grey700 }} />}
@@ -215,6 +266,19 @@ export default function Profile() {
             right={<ListRow.Texts type="Right1RowTypeA" top={`${time.h}시간 ${time.m}분 ${time.s}초`} topProps={{ color: adaptive.grey700 }} />}
             verticalPadding="large"
           />
+          {profile.recentRaceTimeSeconds != null && (
+            <ListRow
+              contents={<ListRow.Texts type="1RowTypeA" top="최근 기록" topProps={{ color: adaptive.grey800 }} />}
+              right={
+                <ListRow.Texts
+                  type="Right1RowTypeA"
+                  top={`${RECORD_EVENTS.find((e) => e.value === profile.recentRaceEvent)?.label ?? ''} ${formatRecordLabel(profile.recentRaceTimeSeconds)}`}
+                  topProps={{ color: adaptive.grey700 }}
+                />
+              }
+              verticalPadding="large"
+            />
+          )}
           <ListRow
             contents={<ListRow.Texts type="1RowTypeA" top="대회 날짜" topProps={{ color: adaptive.grey800 }} />}
             right={<ListRow.Texts type="Right1RowTypeA" top={profile.targetDate} topProps={{ color: adaptive.grey700 }} />}
@@ -280,22 +344,9 @@ export default function Profile() {
         <div css={faqSectionStyle}>
         <span css={faqTitleStyle}>자주 묻는 질문</span>
         <List>
-          <QaItem
-            q="훈련 스케줄은 어떤 근거로 만들어지나요?"
-            a="목표 완주 시간에서 km당 목표 페이스를 계산하고, 스포츠 과학에서 검증된 훈련 강도 비율을 적용해요. Easy, Tempo, Interval 등 훈련 구간별 적정 페이스가 자동으로 산출돼요."
-          />
-          <QaItem
-            q="18주 동안 훈련 강도가 어떻게 바뀌나요?"
-            a="기초 → 발전 → 강화 → 테이퍼링 순서로 진행돼요. 매 4주마다 훈련 볼륨을 조정하고, 피크 주차 이후 테이퍼링 기간에는 강도를 유지하면서 볼륨을 줄여 대회 당일 최상의 컨디션을 만들어요."
-          />
-          <QaItem
-            q="18주가 안 남았는데 괜찮나요?"
-            a="남은 기간에 맞춰 훈련 단계를 자동으로 조정해드려요. 다만 부상 방지와 충분한 테이퍼링을 위해 12주 이상 여유를 두는 걸 권장해요."
-          />
-          <QaItem
-            q="테이퍼링이 뭔가요?"
-            a="대회 2~3주 전 훈련량을 줄여 몸을 회복시키는 과정이에요. 훈련 강도는 유지하면서 볼륨만 줄여서, 누적된 피로를 풀고 대회 당일 최고의 퍼포먼스를 낼 수 있도록 도와줘요."
-          />
+          {(profile.trainingStyle === 'NSM' ? NSM_FAQ : DANIELS_FAQ).map((item) => (
+            <QaItem key={item.q} q={item.q} a={item.a} />
+          ))}
         </List>
         </div>
 
@@ -346,6 +397,11 @@ function formatHourLabel(h: number): string {
   if (h < 12) return `오전 ${h}시`;
   if (h === 12) return '오후 12시';
   return `오후 ${h - 12}시`;
+}
+
+function formatRecordLabel(seconds: number): string {
+  const t = formatTime(seconds);
+  return t.h > 0 ? `${t.h}:${String(t.m).padStart(2, '0')}:${String(t.s).padStart(2, '0')}` : `${t.m}:${String(t.s).padStart(2, '0')}`;
 }
 
 const HOUR_OPTIONS = Array.from({ length: 20 }, (_, i) => i + 4).map((h) => ({
@@ -471,4 +527,12 @@ const wizardOverlayStyle = css`
   inset: 0;
   z-index: 200;
   background: ${adaptive.grey50};
+`;
+
+const recordBannerStyle = css`
+  margin: 8px 20px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(49, 130, 246, 0.08);
+  cursor: pointer;
 `;
