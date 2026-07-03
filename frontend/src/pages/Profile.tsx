@@ -22,12 +22,15 @@ function guestToProfileResponse(g: GuestProfile): ProfileResponse {
     longRunDay: g.longRunDay,
     bodyWeight: g.bodyWeight,
     targetWeight: g.targetWeight ?? null,
+    trainingStyle: g.trainingStyle ?? 'DANIELS',
+    recentRaceEvent: g.recentRaceEvent ?? null,
+    recentRaceTimeSeconds: g.recentRaceTimeSeconds ?? null,
   };
 }
 
 function profileToWizardData(p: ProfileResponse): WizardFormData {
   const t = formatTime(p.goalTimeSeconds);
-  const rt = p.recentRaceTimeSeconds ? formatTime(p.recentRaceTimeSeconds) : { h: 0, m: 50, s: 0 };
+  const rt = p.recentRaceTimeSeconds != null ? formatTime(p.recentRaceTimeSeconds) : { h: 0, m: 50, s: 0 };
   return {
     goalEvent: p.goalEvent,
     goalHours: String(t.h),

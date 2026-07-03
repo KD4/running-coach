@@ -64,6 +64,13 @@ export default function Onboarding() {
       longRunDay: data.longRunDay,
       bodyWeight: Number(data.bodyWeight),
       targetWeight: data.targetWeight ? Number(data.targetWeight) : null,
+      trainingStyle: data.trainingStyle,
+      recentRaceEvent: data.hasRecentRecord ? data.recentRaceEvent : null,
+      recentRaceTimeSeconds: data.hasRecentRecord
+        ? Number(data.recentRaceHours) * 3600 +
+          Number(data.recentRaceMinutes) * 60 +
+          Number(data.recentRaceSeconds)
+        : null,
     };
 
     if (isGuest) {
