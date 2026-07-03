@@ -27,6 +27,7 @@ function guestToProfileResponse(g: GuestProfile): ProfileResponse {
 
 function profileToWizardData(p: ProfileResponse): WizardFormData {
   const t = formatTime(p.goalTimeSeconds);
+  const rt = p.recentRaceTimeSeconds ? formatTime(p.recentRaceTimeSeconds) : { h: 0, m: 50, s: 0 };
   return {
     goalEvent: p.goalEvent,
     goalHours: String(t.h),
@@ -37,6 +38,12 @@ function profileToWizardData(p: ProfileResponse): WizardFormData {
     longRunDay: p.longRunDay,
     bodyWeight: String(p.bodyWeight),
     targetWeight: p.targetWeight != null ? String(p.targetWeight) : '',
+    trainingStyle: p.trainingStyle ?? 'DANIELS',
+    hasRecentRecord: p.recentRaceTimeSeconds != null,
+    recentRaceEvent: p.recentRaceEvent ?? '10K',
+    recentRaceHours: String(rt.h),
+    recentRaceMinutes: String(rt.m),
+    recentRaceSeconds: String(rt.s),
   };
 }
 
@@ -92,6 +99,11 @@ export default function Profile() {
       longRunDay: data.longRunDay,
       bodyWeight: Number(data.bodyWeight),
       targetWeight: data.targetWeight ? Number(data.targetWeight) : null,
+      trainingStyle: data.trainingStyle,
+      recentRaceEvent: data.hasRecentRecord ? data.recentRaceEvent : null,
+      recentRaceTimeSeconds: data.hasRecentRecord
+        ? Number(data.recentRaceHours) * 3600 + Number(data.recentRaceMinutes) * 60 + Number(data.recentRaceSeconds)
+        : null,
     };
 
     if (isGuest) {

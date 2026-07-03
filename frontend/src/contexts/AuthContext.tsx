@@ -9,6 +9,9 @@ export interface GuestProfile {
   longRunDay: string;
   bodyWeight: number;
   targetWeight?: number | null;
+  trainingStyle?: string;
+  recentRaceEvent?: string | null;
+  recentRaceTimeSeconds?: number | null;
 }
 
 interface AuthContextType {

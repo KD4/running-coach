@@ -9,6 +9,7 @@ export const WORKOUT_LABELS: Record<string, string> = {
   PACE_RUN: '페이스런',
   ACTIVE_RECOVERY: '회복 조깅',
   REPETITION: '질주',
+  SUB_T: '서브T',
 };
 
 export const WORKOUT_COLORS: Record<string, string> = {
@@ -22,6 +23,7 @@ export const WORKOUT_COLORS: Record<string, string> = {
   RACE: '#9C27B0',
   REST: '#9E9E9E',
   PACE_RUN: '#00BCD4',
+  SUB_T: '#5C6BC0',
 };
 
 export const WORKOUT_SHORT: Record<string, string> = {
@@ -35,6 +37,7 @@ export const WORKOUT_SHORT: Record<string, string> = {
   PACE_RUN: '페이스',
   ACTIVE_RECOVERY: '회복',
   REPETITION: '질주',
+  SUB_T: '서브T',
 };
 
 export const DAYS = [
@@ -60,3 +63,29 @@ export function formatTime(seconds: number): { h: number; m: number; s: number }
     s: seconds % 60,
   };
 }
+
+// 최근 기록 입력용 종목 (5K 포함 — 목표 종목 EVENTS와 별개)
+export const RECORD_EVENTS = [
+  { value: '5K', label: '5K' },
+  { value: '10K', label: '10K' },
+  { value: 'HALF', label: '하프 마라톤' },
+  { value: 'MARATHON', label: '풀 마라톤' },
+] as const;
+
+export const TRAINING_STYLES = [
+  {
+    value: 'DANIELS',
+    title: '다니엘스',
+    description: '대회일 기준 18주 주기화 훈련. 인터벌·템포 등 다양한 훈련으로 단계적으로 강도를 올려요.',
+  },
+  {
+    value: 'NSM',
+    title: 'NSM (노르웨이 싱글)',
+    description: '역치 바로 아래 강도의 서브T 반복 + 아주 편한 이지런. 몰아붙이지 않고 꾸준히 쌓는 요즘 대세 훈련법이에요.',
+  },
+] as const;
+
+export const TRAINING_STYLE_LABELS: Record<string, string> = {
+  DANIELS: '다니엘스',
+  NSM: 'NSM',
+};
