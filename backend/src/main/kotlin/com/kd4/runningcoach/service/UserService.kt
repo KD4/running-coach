@@ -66,6 +66,8 @@ class UserService(
         request.bodyWeight?.let { profile.bodyWeight = it }
         RaceRecordValidator.validate(request.recentRaceEvent, request.recentRaceTimeSeconds)
         request.trainingStyle?.let { profile.trainingStyle = it }
+        // 최근 기록은 targetWeight처럼 무조건 덮어쓴다 (의도된 동작):
+        // 위저드가 항상 전체 페이로드를 보내며, "최근 기록이 없어요" 선택 시 null로 기록을 지워야 한다
         profile.recentRaceEvent = request.recentRaceEvent
         profile.recentRaceTimeSeconds = request.recentRaceTimeSeconds
         profile.targetWeight = request.targetWeight
