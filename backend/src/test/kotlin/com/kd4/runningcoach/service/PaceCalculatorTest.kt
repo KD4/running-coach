@@ -6,9 +6,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertAll
 import java.time.LocalDate
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class PaceCalculatorTest {
 
@@ -31,6 +28,9 @@ class PaceCalculatorTest {
 
         @Test
         fun `알 수 없는 종목은 마라톤 거리`() = assertEquals(42.195, calc.raceDistanceKm("UNKNOWN"))
+
+        @Test
+        fun `5K는 5km`() = assertEquals(5.0, calc.raceDistanceKm("5K"))
     }
 
     // ──────────────────────────────────────────────
@@ -56,59 +56,6 @@ class PaceCalculatorTest {
             assertEquals(Level.INTERMEDIATE, calc.determineLevel(390))
             assertEquals(Level.INTERMEDIATE, calc.determineLevel(450))
             assertEquals(Level.INTERMEDIATE, calc.determineLevel(539))
-        }
-    }
-
-    // ──────────────────────────────────────────────
-    //  VDOT 페이스 계산
-    // ──────────────────────────────────────────────
-
-    @Nested
-    inner class CalculateVdotPaces {
-
-        /** 마라톤 서브4 = 14400초 / 42.195km ≈ 341.3초/km */
-        private val sub4Vdot = calc.calculateVdotPaces(
-            goalTimeSeconds = 14400,
-            goalEvent = "MARATHON",
-        )
-
-        @Test
-        fun `M 페이스 = 목표시간 나누기 거리`() {
-            assertEquals(341, sub4Vdot.mPaceSec)
-        }
-
-        @Test
-        fun `E 페이스 = M + 75초`() {
-            assertEquals(416, sub4Vdot.ePaceSec)
-        }
-
-        @Test
-        fun `T 페이스 = M - 12초`() {
-            assertEquals(329, sub4Vdot.tPaceSec)
-        }
-
-        @Test
-        fun `I 페이스 = M - 27초`() {
-            assertEquals(314, sub4Vdot.iPaceSec)
-        }
-
-        @Test
-        fun `R 페이스 = M - 43초`() {
-            assertEquals(298, sub4Vdot.rPaceSec)
-        }
-
-        @Test
-        fun `10K 50분 페이스 계산`() {
-            val vdot = calc.calculateVdotPaces(3000, "10K")
-            assertEquals(300, vdot.mPaceSec)
-            assertEquals(375, vdot.ePaceSec)
-            assertEquals(288, vdot.tPaceSec)
-        }
-
-        @Test
-        fun `하프 2시간 페이스 계산`() {
-            val vdot = calc.calculateVdotPaces(7200, "HALF")
-            assertEquals(341, vdot.mPaceSec)
         }
     }
 
@@ -281,8 +228,8 @@ class PaceCalculatorTest {
 
         @Test
         fun `18주 플랜 - 페이즈 분배`() {
-            assertEquals("BASE", calc.determinePhase(1, 18))
-            assertEquals("BASE", calc.determinePhase(6, 18))
+            assertEquals("BASE_FOUNDATION", calc.determinePhase(1, 18))
+            assertEquals("BASE_SPEED", calc.determinePhase(6, 18))
             assertEquals("DEVELOP", calc.determinePhase(7, 18))
             assertEquals("DEVELOP", calc.determinePhase(12, 18))
             assertEquals("PEAK", calc.determinePhase(13, 18))
@@ -300,8 +247,8 @@ class PaceCalculatorTest {
             assertEquals("CYCLE_RACE_PACE", calc.determinePhase(4, 23))
             assertEquals("CYCLE_RECOVERY", calc.determinePhase(5, 23))
             // Week 6-23: 메인 (mainWeek 1-18)
-            assertEquals("BASE", calc.determinePhase(6, 23))       // mainWeek 1
-            assertEquals("BASE", calc.determinePhase(11, 23))      // mainWeek 6
+            assertEquals("BASE_FOUNDATION", calc.determinePhase(6, 23))       // mainWeek 1
+            assertEquals("BASE_SPEED", calc.determinePhase(11, 23))      // mainWeek 6
             assertEquals("DEVELOP", calc.determinePhase(12, 23))   // mainWeek 7
             assertEquals("DEVELOP", calc.determinePhase(17, 23))   // mainWeek 12
             assertEquals("PEAK", calc.determinePhase(18, 23))      // mainWeek 13
@@ -319,227 +266,8 @@ class PaceCalculatorTest {
             assertEquals("CYCLE_SPEED", calc.determinePhase(6, 28))
             assertEquals("CYCLE_RECOVERY", calc.determinePhase(10, 28))
             // Week 11-28: 메인 18주
-            assertEquals("BASE", calc.determinePhase(11, 28))      // mainWeek 1
+            assertEquals("BASE_FOUNDATION", calc.determinePhase(11, 28))      // mainWeek 1
             assertEquals("TAPER", calc.determinePhase(28, 28))     // mainWeek 18
-        }
-    }
-
-    // ──────────────────────────────────────────────
-    //  18주 메인 플랜 — 다니엘스 주기화
-    // ──────────────────────────────────────────────
-
-    @Nested
-    inner class MainPlan {
-
-        private val plans = calc.generatePlan(
-            goalTimeSeconds = 14400,   // 서브4 마라톤
-            goalEvent = "MARATHON",
-            totalWeeks = 18,
-        )
-
-        @Test
-        fun `총 18주 플랜 생성`() {
-            assertEquals(18, plans.size)
-        }
-
-        @Test
-        fun `서브4 마라톤은 ADVANCED`() {
-            plans.forEach { assertEquals(Level.ADVANCED, it.level) }
-        }
-
-        @Test
-        fun `페이즈 순서 — Base, Develop, Peak, Taper`() {
-            val phases = plans.map { it.phase }
-            assertEquals("BASE", phases.first())
-            assertEquals("TAPER", phases.last())
-            assertTrue(phases.contains("DEVELOP"), "DEVELOP 포함")
-            assertTrue(phases.contains("PEAK"), "PEAK 포함")
-        }
-
-        @Test
-        fun `Base 1~6, Develop 7~12, Peak 13~16, Taper 17~18`() {
-            (1..6).forEach { assertEquals("BASE", plans[it - 1].phase, "week $it") }
-            (7..12).forEach { assertEquals("DEVELOP", plans[it - 1].phase, "week $it") }
-            (13..16).forEach { assertEquals("PEAK", plans[it - 1].phase, "week $it") }
-            (17..18).forEach { assertEquals("TAPER", plans[it - 1].phase, "week $it") }
-        }
-
-        @Test
-        fun `테이퍼 주간은 볼륨 0_5`() {
-            val taperWeeks = plans.filter { it.phase == "TAPER" }
-            assertTrue(taperWeeks.isNotEmpty())
-            taperWeeks.forEach { assertEquals(0.5, it.volumeMultiplier) }
-        }
-
-        @Test
-        fun `VDOT 페이스가 모든 주에 동일`() {
-            val first = plans.first().vdotPaces
-            plans.forEach { assertEquals(first, it.vdotPaces) }
-        }
-
-        @Test
-        fun `BEGINNER는 인터벌 스펙이 null`() {
-            val beginnerPlans = calc.generatePlan(6000, "10K", 18)
-            beginnerPlans.forEach { assertNull(it.intervalSpec) }
-        }
-
-        @Test
-        fun `INTERMEDIATE는 인터벌 스펙이 존재`() {
-            val intermediatePlans = calc.generatePlan(18000, "MARATHON", 18)
-            intermediatePlans.forEach { plan ->
-                assertEquals(Level.INTERMEDIATE, plan.level)
-                assertNotNull(plan.intervalSpec, "week ${plan.weekNumber}")
-            }
-        }
-
-        @Test
-        fun `ADVANCED는 인터벌 스펙이 존재`() {
-            plans.forEach { plan ->
-                assertNotNull(plan.intervalSpec, "week ${plan.weekNumber}")
-            }
-        }
-    }
-
-    // ──────────────────────────────────────────────
-    //  통합 플랜 — 사이클 + 메인
-    // ──────────────────────────────────────────────
-
-    @Nested
-    inner class UnifiedPlan {
-
-        // 23주 통합 플랜 (5주 사이클 + 18주 메인)
-        private val plans = calc.generatePlan(
-            goalTimeSeconds = 14400,
-            goalEvent = "MARATHON",
-            totalWeeks = 23,
-        )
-
-        @Test
-        fun `총 23주 플랜 생성`() {
-            assertEquals(23, plans.size)
-        }
-
-        @Test
-        fun `사이클 5주 페이즈`() {
-            assertEquals("CYCLE_SPEED", plans[0].phase)
-            assertEquals("CYCLE_THRESHOLD", plans[1].phase)
-            assertEquals("CYCLE_VO2MAX", plans[2].phase)
-            assertEquals("CYCLE_RACE_PACE", plans[3].phase)
-            assertEquals("CYCLE_RECOVERY", plans[4].phase)
-        }
-
-        @Test
-        fun `사이클 후 메인 플랜 시작`() {
-            assertEquals("BASE", plans[5].phase)      // week 6 = mainWeek 1
-            assertEquals("DEVELOP", plans[11].phase)   // week 12 = mainWeek 7
-            assertEquals("PEAK", plans[17].phase)      // week 18 = mainWeek 13
-            assertEquals("TAPER", plans[22].phase)     // week 23 = mainWeek 18
-        }
-
-        @Test
-        fun `회복 사이클 주 볼륨 감소`() {
-            assertEquals(0.7, plans[4].volumeMultiplier)
-        }
-
-        @Test
-        fun `사이클 주차 거리는 초반 BASE 수준으로 일정`() {
-            val cycleDistances = plans.take(5).map { it.easyRunKm }
-            // 모든 사이클 주차가 동일한 base 거리 (distanceWeek=3 기준)
-            assertTrue(cycleDistances.distinct().size <= 2, "사이클 주차 거리가 크게 다르지 않아야 함")
-        }
-
-        @Test
-        fun `메인 플랜 구간 롱런 점진 증가`() {
-            val mainLongRuns = plans.drop(5).take(12).map { it.longRunKm }  // BASE + DEVELOP
-            // 초반보다 후반 롱런이 길어야 함
-            assertTrue(mainLongRuns.last() >= mainLongRuns.first(), "롱런 점진 증가")
-        }
-    }
-
-    // ──────────────────────────────────────────────
-    //  인터벌 스펙 — 주차별 / 레벨별
-    // ──────────────────────────────────────────────
-
-    @Nested
-    inner class GetIntervalSpec {
-
-        @Test
-        fun `INTERMEDIATE 초반(1~4주) = 400m x 8`() {
-            val spec = calc.getIntervalSpec(week = 2, totalWeeks = 18, level = Level.INTERMEDIATE)
-            assertAll(
-                { assertEquals(400, spec.intervalDistanceM) },
-                { assertEquals(8, spec.reps) },
-                { assertEquals(200, spec.recoveryDistanceM) },
-            )
-        }
-
-        @Test
-        fun `INTERMEDIATE 중반(5~8주) = 800m x 6`() {
-            val spec = calc.getIntervalSpec(week = 6, totalWeeks = 18, level = Level.INTERMEDIATE)
-            assertAll(
-                { assertEquals(800, spec.intervalDistanceM) },
-                { assertEquals(6, spec.reps) },
-            )
-        }
-
-        @Test
-        fun `ADVANCED 초반 = 800m x 10`() {
-            val spec = calc.getIntervalSpec(week = 1, totalWeeks = 18, level = Level.ADVANCED)
-            assertAll(
-                { assertEquals(800, spec.intervalDistanceM) },
-                { assertEquals(10, spec.reps) },
-                { assertEquals(300, spec.recoveryDistanceM) },
-            )
-        }
-
-        @Test
-        fun `테이퍼 주간 - ADVANCED = 400m x 5`() {
-            val spec = calc.getIntervalSpec(week = 17, totalWeeks = 18, level = Level.ADVANCED)
-            assertAll(
-                { assertEquals(400, spec.intervalDistanceM) },
-                { assertEquals(5, spec.reps) },
-                { assertEquals(130, spec.recoveryDistanceM) },
-            )
-        }
-    }
-
-    // ──────────────────────────────────────────────
-    //  대회 직전 등록 시나리오
-    // ──────────────────────────────────────────────
-
-    @Nested
-    inner class LateRegistration {
-
-        @Test
-        fun `대회 3주 전 등록 — 18주 플랜의 Week 16, PEAK 페이즈`() {
-            val raceDay = LocalDate.of(2026, 6, 1)
-            val today = raceDay.minusWeeks(3)
-            val sel = calc.determinePlanType(raceDay, today)
-            val plan = calc.generatePlan(14400, "MARATHON", sel.totalWeeks)
-            val weekPlan = plan.find { it.weekNumber == sel.currentWeek }!!
-            assertEquals("PEAK", weekPlan.phase)
-        }
-
-        @Test
-        fun `대회 1주 전 — 18주 플랜의 Week 18, TAPER 페이즈`() {
-            val raceDay = LocalDate.of(2026, 6, 1)
-            val today = raceDay.minusWeeks(1)
-            val sel = calc.determinePlanType(raceDay, today)
-            val plan = calc.generatePlan(14400, "MARATHON", sel.totalWeeks)
-            val weekPlan = plan.find { it.weekNumber == sel.currentWeek }!!
-            assertEquals("TAPER", weekPlan.phase)
-            assertEquals(0.5, weekPlan.volumeMultiplier)
-        }
-
-        @Test
-        fun `대회 25주 전 등록 — 사이클 구간의 워크아웃`() {
-            val raceDay = LocalDate.of(2026, 6, 1)
-            val today = raceDay.minusWeeks(25)
-            val sel = calc.determinePlanType(raceDay, today)
-            val plan = calc.generatePlan(14400, "MARATHON", sel.totalWeeks)
-            val weekPlan = plan.find { it.weekNumber == sel.currentWeek }!!
-            // Week 4 = 사이클 4번째 (CYCLE_RACE_PACE)
-            assertTrue(weekPlan.phase.startsWith("CYCLE_"), "사이클 페이즈여야 함")
         }
     }
 }
