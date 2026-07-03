@@ -8,6 +8,9 @@ export interface OnboardingRequest {
   longRunDay: string;
   bodyWeight: number;
   targetWeight?: number | null;
+  trainingStyle?: string;
+  recentRaceEvent?: string | null;
+  recentRaceTimeSeconds?: number | null;
 }
 
 export interface ProfileResponse {
@@ -18,6 +21,9 @@ export interface ProfileResponse {
   longRunDay: string;
   bodyWeight: number;
   targetWeight?: number | null;
+  trainingStyle?: string;
+  recentRaceEvent?: string | null;
+  recentRaceTimeSeconds?: number | null;
 }
 
 export interface ProfileUpdateRequest {
@@ -28,6 +34,9 @@ export interface ProfileUpdateRequest {
   longRunDay?: string;
   bodyWeight?: number;
   targetWeight?: number | null;
+  trainingStyle?: string;
+  recentRaceEvent?: string | null;
+  recentRaceTimeSeconds?: number | null;
 }
 
 export async function submitOnboarding(data: OnboardingRequest): Promise<ProfileResponse> {

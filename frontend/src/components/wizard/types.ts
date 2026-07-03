@@ -8,6 +8,12 @@ export interface WizardFormData {
   longRunDay: string;
   bodyWeight: string;
   targetWeight: string;
+  trainingStyle: string;
+  hasRecentRecord: boolean;
+  recentRaceEvent: string;
+  recentRaceHours: string;
+  recentRaceMinutes: string;
+  recentRaceSeconds: string;
 }
 
 export interface WizardProps {
@@ -42,5 +48,11 @@ export function getDefaultFormData(): WizardFormData {
     longRunDay: 'SAT',
     bodyWeight: '70',
     targetWeight: '',
+    trainingStyle: 'DANIELS',
+    hasRecentRecord: false,
+    recentRaceEvent: '10K',
+    recentRaceHours: '0',
+    recentRaceMinutes: '50',
+    recentRaceSeconds: '0',
   };
 }

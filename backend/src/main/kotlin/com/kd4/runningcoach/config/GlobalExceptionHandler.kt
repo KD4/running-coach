@@ -13,6 +13,13 @@ data class ErrorResponse(
 @RestControllerAdvice
 class GlobalExceptionHandler {
 
+    @ExceptionHandler(IllegalArgumentException::class)
+    fun handleIllegalArgument(e: IllegalArgumentException): ResponseEntity<ErrorResponse> {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(
+            ErrorResponse(error = HttpStatus.BAD_REQUEST.reasonPhrase, message = e.message)
+        )
+    }
+
     @ExceptionHandler(RuntimeException::class)
     fun handleRuntime(e: RuntimeException): ResponseEntity<ErrorResponse> {
         val status = when {

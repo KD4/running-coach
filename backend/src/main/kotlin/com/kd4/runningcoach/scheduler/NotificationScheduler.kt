@@ -32,6 +32,7 @@ class NotificationScheduler(
             "TEMPO" to "템포런",
             "REPETITION" to "레피티션",
             "PACE_RUN" to "페이스런",
+            "SUB_T" to "서브T 훈련",
             "LONG" to "롱런",
             "RACE" to "레이스",
         )

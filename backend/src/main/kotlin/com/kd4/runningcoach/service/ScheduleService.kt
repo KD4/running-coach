@@ -4,7 +4,6 @@ import com.github.benmanes.caffeine.cache.Caffeine
 import com.kd4.runningcoach.dto.*
 import com.kd4.runningcoach.repository.UserProfileRepository
 import org.springframework.stereotype.Service
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -21,6 +20,8 @@ data class UserCacheEntry(
 class ScheduleService(
     private val userProfileRepository: UserProfileRepository,
     private val paceCalculator: PaceCalculator,
+    private val danielsPlanGenerator: DanielsPlanGenerator,
+    private val nsmPlanGenerator: NsmPlanGenerator,
 ) {
 
     private val userCache = Caffeine.newBuilder()
@@ -74,17 +75,13 @@ class ScheduleService(
         val planSelection = paceCalculator.determinePlanType(data.targetDate, date)
         val totalWeeks = planSelection.totalWeeks
         val currentWeek = planSelection.currentWeek
-        val plan = paceCalculator.generatePlan(data.goalTimeSeconds, data.goalEvent, totalWeeks)
 
-        val workout = getWorkoutForDate(data, date, currentWeek, totalWeeks, plan)
+        val workout = workoutForDate(data, date, currentWeek, totalWeeks)
 
         val distanceToday = workout?.distanceKm ?: 0.0
         val workoutTypeToday = workout?.workoutType
         val tomorrowSelection = paceCalculator.determinePlanType(data.targetDate, date.plusDays(1))
-        val tomorrowPlan = if (tomorrowSelection.totalWeeks != totalWeeks) {
-            paceCalculator.generatePlan(data.goalTimeSeconds, data.goalEvent, tomorrowSelection.totalWeeks)
-        } else plan
-        val tomorrowWorkout = getWorkoutForDate(data, date.plusDays(1), tomorrowSelection.currentWeek, tomorrowSelection.totalWeeks, tomorrowPlan)
+        val tomorrowWorkout = workoutForDate(data, date.plusDays(1), tomorrowSelection.currentWeek, tomorrowSelection.totalWeeks)
         val distanceTomorrow = tomorrowWorkout?.distanceKm ?: 0.0
         val workoutTypeTomorrow = tomorrowWorkout?.workoutType
 
@@ -114,9 +111,8 @@ class ScheduleService(
         var current = startDate
         while (!current.isAfter(endDate)) {
             val planSelection = paceCalculator.determinePlanType(data.targetDate, current)
-            val plan = paceCalculator.generatePlan(data.goalTimeSeconds, data.goalEvent, planSelection.totalWeeks)
             val isTrainingDay = current.dayOfWeek in trainingDaysOfWeek
-            val workout = getWorkoutForDate(data, current, planSelection.currentWeek, planSelection.totalWeeks, plan)
+            val workout = workoutForDate(data, current, planSelection.currentWeek, planSelection.totalWeeks)
 
             days.add(ScheduleDayDto(
                 date = current,
@@ -131,334 +127,23 @@ class ScheduleService(
         return MonthlyScheduleResponse(year = year, month = month, days = days)
     }
 
-    private fun getWorkoutForDate(
-        data: ProfileData,
-        date: LocalDate,
-        currentWeek: Int,
-        totalWeeks: Int,
-        plan: List<PaceCalculator.WeeklyPlan>,
-    ): WorkoutDto? {
-        // 대회일 이후는 빈값
+    /** 레이스 당일(RACE)과 대회 이후 처리를 담당하고, 그 외엔 훈련 스타일에 맞는 제너레이터로 위임한다. */
+    private fun workoutForDate(data: ProfileData, date: LocalDate, currentWeek: Int, totalWeeks: Int): WorkoutDto? {
         if (date.isAfter(data.targetDate)) return null
-
-        val trainingDaysList = data.trainingDays.split(",")
-        val longRunDow = toDayOfWeek(data.longRunDay)
-        val todayDow = date.dayOfWeek
-        val trainingDows = trainingDaysList.map { toDayOfWeek(it) }
-        val vdotPaces = plan.firstOrNull()?.vdotPaces ?: return null
-
-        // 레이스 데이 = targetDate 당일 (훈련일 여부 무관)
         if (date == data.targetDate) {
+            val goalPaceSec = (data.goalTimeSeconds / paceCalculator.raceDistanceKm(data.goalEvent)).roundToInt()
             return WorkoutDto(
                 workoutType = "RACE",
                 distanceKm = paceCalculator.raceDistanceKm(data.goalEvent),
-                paceTarget = PaceCalculator.formatPace(vdotPaces.mPaceSec),
+                paceTarget = PaceCalculator.formatPace(goalPaceSec),
                 description = "레이스 데이!",
             )
         }
-
-        if (todayDow !in trainingDows) return null
-        if (currentWeek < 1 || currentWeek > totalWeeks) return null
-
-        val weekPlan = plan.find { it.weekNumber == currentWeek } ?: return null
-        val vp = weekPlan.vdotPaces
-
-        // 훈련일을 요일 순서로 정렬, 롱런은 마지막
-        val nonLongDays = trainingDaysList
-            .map { toDayOfWeek(it) }
-            .filter { it != longRunDow }
-            .sortedBy { it.value }
-        val orderedDays = nonLongDays + longRunDow
-
-        val position = orderedDays.indexOf(todayDow)
-        if (position < 0) return null
-
-        val cycleWeeks = (totalWeeks - 18).coerceAtLeast(0)
-        val mainWeek = if (currentWeek <= cycleWeeks) 0 else currentWeek - cycleWeeks
-
-        val pattern = getPattern(orderedDays.size, weekPlan.level, weekPlan.phase, mainWeek)
-        if (position >= pattern.size) return null
-
-        val easyDescription = if (weekPlan.phase == "BASE_FOUNDATION") "편한 페이스 조깅 (마무리 100m 스트라이드 4회)" else "편한 페이스 조깅"
-
-        return when (pattern[position]) {
-            "EASY" -> WorkoutDto(
-                workoutType = "EASY",
-                distanceKm = weekPlan.easyRunKm,
-                paceTarget = PaceCalculator.formatPace(vp.ePaceSec),
-                description = easyDescription,
-            )
-            "AR" -> WorkoutDto(
-                workoutType = "AR",
-                distanceKm = weekPlan.arRunKm,
-                paceTarget = PaceCalculator.formatPace(vp.arPaceSec),
-                description = "에어로빅 런 ${"%.1f".format(weekPlan.arRunKm)}km\n유산소 기초 훈련",
-            )
-            "ACTIVE_RECOVERY" -> {
-                val recoveryKm = (weekPlan.easyRunKm * 0.6 * 10).roundToInt() / 10.0
-                WorkoutDto(
-                    workoutType = "ACTIVE_RECOVERY",
-                    distanceKm = recoveryKm,
-                    paceTarget = PaceCalculator.formatPace(vp.ePaceSec),
-                    description = "회복 조깅 ${recoveryKm}km - 가볍게 풀어주기",
-                )
-            }
-            "INTERVAL" -> {
-                val spec = weekPlan.intervalSpec!!
-                WorkoutDto(
-                    workoutType = "INTERVAL",
-                    distanceKm = weekPlan.intervalTotalKm,
-                    paceTarget = PaceCalculator.formatPace(vp.iPaceSec),
-                    description = "워밍업 2km + ${spec.description()} + 쿨다운 1km",
-                )
-            }
-            "TEMPO" -> {
-                val tempoWork = weekPlan.tempoRunKm - 3.0
-                WorkoutDto(
-                    workoutType = "TEMPO",
-                    distanceKm = weekPlan.tempoRunKm,
-                    paceTarget = PaceCalculator.formatPace(vp.tPaceSec),
-                    description = "워밍업 2km + 템포 ${"%.1f".format(tempoWork)}km + 쿨다운 1km",
-                )
-            }
-            "REPETITION" -> {
-                val repSpec = weekPlan.repetitionSpec!!
-                WorkoutDto(
-                    workoutType = "REPETITION",
-                    distanceKm = weekPlan.repetitionTotalKm,
-                    paceTarget = PaceCalculator.formatPace(vp.rPaceSec),
-                    description = "워밍업 2km + R페이스 ${repSpec.description()} + 쿨다운 1km",
-                )
-            }
-            "COMPOSITE_IT" -> {
-                val spec = weekPlan.intervalSpec!!
-                val tempoWork = (weekPlan.tempoRunKm - 3.0).coerceAtLeast(2.0)
-                val totalKm = weekPlan.intervalTotalKm + tempoWork
-                WorkoutDto(
-                    workoutType = "INTERVAL",
-                    distanceKm = (totalKm * 10).roundToInt() / 10.0,
-                    paceTarget = "${PaceCalculator.formatPace(vp.iPaceSec)} / ${PaceCalculator.formatPace(vp.tPaceSec)}",
-                    description = "워밍업 2km + ${spec.description()} + 템포 ${"%.1f".format(tempoWork)}km + 쿨다운 1km",
-                )
-            }
-            "COMPOSITE_TM" -> {
-                val tempoWork = ((weekPlan.tempoRunKm - 3.0) * 0.6).coerceAtLeast(2.0)
-                val mpWork = ((weekPlan.tempoRunKm - 3.0) * 0.4).coerceAtLeast(2.0)
-                val totalKm = 2.0 + tempoWork + mpWork + 1.0
-                WorkoutDto(
-                    workoutType = "TEMPO",
-                    distanceKm = (totalKm * 10).roundToInt() / 10.0,
-                    paceTarget = "${PaceCalculator.formatPace(vp.tPaceSec)} / ${PaceCalculator.formatPace(vp.mPaceSec)}",
-                    description = "워밍업 2km + 템포 ${"%.1f".format(tempoWork)}km + 마라톤페이스 ${"%.1f".format(mpWork)}km + 쿨다운 1km",
-                )
-            }
-            "PACE_RUN" -> WorkoutDto(
-                workoutType = "PACE_RUN",
-                distanceKm = weekPlan.paceRunKm,
-                paceTarget = PaceCalculator.formatPace(vp.mPaceSec),
-                description = "페이스런 ${"%.1f".format(weekPlan.paceRunKm)}km",
-            )
-            "LONG" -> WorkoutDto(
-                workoutType = "LONG",
-                distanceKm = weekPlan.longRunKm,
-                paceTarget = PaceCalculator.formatPace(vp.ePaceSec),
-                description = "롱런 ${weekPlan.longRunKm}km",
-            )
-            else -> null
-        }
+        return generatorFor(data).workoutForDate(data, date, currentWeek, totalWeeks)
     }
 
-    private fun getPattern(dayCount: Int, level: PaceCalculator.Level, phase: String, mainWeek: Int = 0): List<String> {
-        val clamped = dayCount.coerceIn(3, 6)
-
-        // 페이즈에 따른 기본 패턴 결정
-        val base = when {
-            // 테이퍼: 모든 레벨 볼륨 축소, 강도 유지
-            phase == "TAPER" -> when (level) {
-                PaceCalculator.Level.BEGINNER -> when (clamped) {
-                    3 -> listOf("EASY", "EASY", "EASY")
-                    4 -> listOf("EASY", "EASY", "EASY", "EASY")
-                    5 -> listOf("EASY", "EASY", "EASY", "EASY", "EASY")
-                    else -> listOf("EASY", "EASY", "EASY", "EASY", "EASY", "EASY")
-                }
-                else -> when (clamped) {
-                    3 -> listOf("EASY", "TEMPO", "EASY")
-                    4 -> listOf("EASY", "TEMPO", "EASY", "EASY")
-                    5 -> listOf("EASY", "INTERVAL", "EASY", "TEMPO", "EASY")
-                    else -> listOf("EASY", "INTERVAL", "EASY", "TEMPO", "EASY", "EASY")
-                }
-            }
-
-            // 회복: 볼륨 감소
-            phase == "RECOVERY" || phase == "CYCLE_RECOVERY" -> when (clamped) {
-                3 -> listOf("EASY", "AR", "EASY")
-                4 -> listOf("EASY", "AR", "EASY", "EASY")
-                5 -> listOf("EASY", "AR", "EASY", "EASY", "EASY")
-                else -> listOf("EASY", "AR", "EASY", "EASY", "EASY", "EASY")
-            }
-
-            // Phase I: BASE_FOUNDATION — 이지 중심, 고강도 없음 (모든 레벨 동일)
-            phase == "BASE_FOUNDATION" -> when (clamped) {
-                3 -> listOf("EASY", "AR", "LONG")
-                4 -> listOf("AR", "EASY", "AR", "LONG")
-                5 -> listOf("AR", "EASY", "AR", "EASY", "LONG")
-                else -> listOf("AR", "EASY", "AR", "EASY", "EASY", "LONG")
-            }
-
-            // Phase II: BASE_SPEED — BEGINNER는 FOUNDATION과 동일, INT/ADV는 R페이스 도입
-            phase == "BASE_SPEED" -> when (level) {
-                PaceCalculator.Level.BEGINNER -> when (clamped) {
-                    3 -> listOf("EASY", "AR", "LONG")
-                    4 -> listOf("AR", "EASY", "AR", "LONG")
-                    5 -> listOf("AR", "EASY", "AR", "EASY", "LONG")
-                    else -> listOf("AR", "EASY", "AR", "EASY", "EASY", "LONG")
-                }
-                else -> when (clamped) {
-                    3 -> listOf("AR", "REPETITION", "LONG")
-                    4 -> listOf("AR", "REPETITION", "EASY", "LONG")
-                    5 -> listOf("AR", "REPETITION", "EASY", "AR", "LONG")
-                    else -> listOf("AR", "REPETITION", "EASY", "AR", "EASY", "LONG")
-                }
-            }
-
-            // 기존 BASE (폴백용)
-            phase in listOf("BUILD", "BASE") -> when (level) {
-                PaceCalculator.Level.BEGINNER -> when (clamped) {
-                    3 -> listOf("EASY", "AR", "LONG")
-                    4 -> listOf("AR", "EASY", "AR", "LONG")
-                    5 -> listOf("AR", "EASY", "AR", "EASY", "LONG")
-                    else -> listOf("AR", "EASY", "AR", "EASY", "EASY", "LONG")
-                }
-                PaceCalculator.Level.INTERMEDIATE -> when (clamped) {
-                    3 -> listOf("AR", "TEMPO", "LONG")
-                    4 -> listOf("AR", "TEMPO", "EASY", "LONG")
-                    5 -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "LONG")
-                    else -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "ACTIVE_RECOVERY", "LONG")
-                }
-                PaceCalculator.Level.ADVANCED -> when (clamped) {
-                    3 -> listOf("INTERVAL", "TEMPO", "LONG")
-                    4 -> listOf("INTERVAL", "EASY", "TEMPO", "LONG")
-                    5 -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "LONG")
-                    else -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "ACTIVE_RECOVERY", "LONG")
-                }
-            }
-
-            // 5주 사이클: 포커스별 패턴 (4일+ 보조 강도 추가)
-            phase == "CYCLE_SPEED" -> when (clamped) {
-                3 -> listOf("EASY", "INTERVAL", "LONG")
-                4 -> listOf("EASY", "INTERVAL", "TEMPO", "LONG")
-                5 -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "LONG")
-                else -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "ACTIVE_RECOVERY", "LONG")
-            }
-            phase == "CYCLE_THRESHOLD" -> when (clamped) {
-                3 -> listOf("EASY", "TEMPO", "LONG")
-                4 -> listOf("EASY", "TEMPO", "INTERVAL", "LONG")
-                5 -> listOf("AR", "TEMPO", "EASY", "INTERVAL", "LONG")
-                else -> listOf("AR", "TEMPO", "EASY", "INTERVAL", "ACTIVE_RECOVERY", "LONG")
-            }
-            phase == "CYCLE_VO2MAX" -> when (clamped) {
-                3 -> listOf("EASY", "INTERVAL", "LONG")
-                4 -> listOf("EASY", "INTERVAL", "REPETITION", "LONG")
-                5 -> listOf("AR", "INTERVAL", "EASY", "REPETITION", "LONG")
-                else -> listOf("AR", "INTERVAL", "EASY", "REPETITION", "ACTIVE_RECOVERY", "LONG")
-            }
-            phase == "CYCLE_RACE_PACE" -> when (clamped) {
-                3 -> listOf("EASY", "PACE_RUN", "LONG")
-                4 -> listOf("EASY", "PACE_RUN", "TEMPO", "LONG")
-                5 -> listOf("AR", "PACE_RUN", "EASY", "TEMPO", "LONG")
-                else -> listOf("AR", "PACE_RUN", "EASY", "TEMPO", "ACTIVE_RECOVERY", "LONG")
-            }
-
-            // DEVELOP: 홀짝주 교대 (BEGINNER는 교대 없이 TEMPO 유지)
-            phase == "DEVELOP" -> when (level) {
-                PaceCalculator.Level.BEGINNER -> when (clamped) {
-                    3 -> listOf("EASY", "TEMPO", "LONG")
-                    4 -> listOf("AR", "EASY", "TEMPO", "LONG")
-                    5 -> listOf("AR", "EASY", "TEMPO", "EASY", "LONG")
-                    else -> listOf("AR", "EASY", "TEMPO", "EASY", "ACTIVE_RECOVERY", "LONG")
-                }
-                else -> {
-                    val isOddWeek = mainWeek % 2 == 1  // 홀수주: I 메인 + T 보조
-                    if (isOddWeek) {
-                        when (clamped) {
-                            3 -> listOf("INTERVAL", "TEMPO", "LONG")
-                            4 -> listOf("AR", "INTERVAL", "TEMPO", "LONG")
-                            5 -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "LONG")
-                            else -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "ACTIVE_RECOVERY", "LONG")
-                        }
-                    } else {
-                        when (clamped) {
-                            3 -> listOf("TEMPO", "INTERVAL", "LONG")
-                            4 -> listOf("AR", "TEMPO", "INTERVAL", "LONG")
-                            5 -> listOf("AR", "TEMPO", "EASY", "INTERVAL", "LONG")
-                            else -> listOf("AR", "TEMPO", "EASY", "INTERVAL", "ACTIVE_RECOVERY", "LONG")
-                        }
-                    }
-                }
-            }
-
-            // PEAK: 복합 세션 (BEGINNER는 기존 TEMPO+LONG 유지)
-            phase == "PEAK" -> when (level) {
-                PaceCalculator.Level.BEGINNER -> when (clamped) {
-                    3 -> listOf("EASY", "TEMPO", "LONG")
-                    4 -> listOf("AR", "EASY", "TEMPO", "LONG")
-                    5 -> listOf("AR", "EASY", "TEMPO", "EASY", "LONG")
-                    else -> listOf("AR", "EASY", "TEMPO", "EASY", "ACTIVE_RECOVERY", "LONG")
-                }
-                else -> when (mainWeek) {
-                    // 13주: COMPOSITE_IT (인터벌 + 템포)
-                    13 -> when (clamped) {
-                        3 -> listOf("COMPOSITE_IT", "EASY", "LONG")
-                        4 -> listOf("AR", "COMPOSITE_IT", "EASY", "LONG")
-                        5 -> listOf("AR", "COMPOSITE_IT", "EASY", "AR", "LONG")
-                        else -> listOf("AR", "COMPOSITE_IT", "EASY", "AR", "ACTIVE_RECOVERY", "LONG")
-                    }
-                    // 14주: COMPOSITE_TM (템포 + 마라톤페이스)
-                    14 -> when (clamped) {
-                        3 -> listOf("COMPOSITE_TM", "EASY", "LONG")
-                        4 -> listOf("AR", "COMPOSITE_TM", "EASY", "LONG")
-                        5 -> listOf("AR", "COMPOSITE_TM", "EASY", "AR", "LONG")
-                        else -> listOf("AR", "COMPOSITE_TM", "EASY", "AR", "ACTIVE_RECOVERY", "LONG")
-                    }
-                    // 15주: COMPOSITE_IT (볼륨 축소 — volumeMultiplier로 처리)
-                    15 -> when (clamped) {
-                        3 -> listOf("COMPOSITE_IT", "EASY", "LONG")
-                        4 -> listOf("AR", "COMPOSITE_IT", "EASY", "LONG")
-                        5 -> listOf("AR", "COMPOSITE_IT", "EASY", "AR", "LONG")
-                        else -> listOf("AR", "COMPOSITE_IT", "EASY", "AR", "ACTIVE_RECOVERY", "LONG")
-                    }
-                    // 16주: 프리테이퍼 — 일반 TEMPO 패턴
-                    else -> when (clamped) {
-                        3 -> listOf("INTERVAL", "TEMPO", "LONG")
-                        4 -> listOf("AR", "INTERVAL", "TEMPO", "LONG")
-                        5 -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "LONG")
-                        else -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "ACTIVE_RECOVERY", "LONG")
-                    }
-                }
-            }
-
-            // 기본 폴백
-            else -> when (level) {
-                PaceCalculator.Level.BEGINNER -> when (clamped) {
-                    3 -> listOf("EASY", "AR", "LONG")
-                    4 -> listOf("AR", "EASY", "AR", "LONG")
-                    5 -> listOf("AR", "EASY", "AR", "EASY", "LONG")
-                    else -> listOf("AR", "EASY", "AR", "EASY", "EASY", "LONG")
-                }
-                else -> when (clamped) {
-                    3 -> listOf("INTERVAL", "TEMPO", "LONG")
-                    4 -> listOf("AR", "INTERVAL", "TEMPO", "LONG")
-                    5 -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "LONG")
-                    else -> listOf("AR", "INTERVAL", "EASY", "TEMPO", "ACTIVE_RECOVERY", "LONG")
-                }
-            }
-        }
-
-        if (dayCount > 6) {
-            return List(dayCount - 6) { "EASY" } + base
-        }
-        return base
-    }
+    private fun generatorFor(data: ProfileData): PlanGenerator =
+        if (data.trainingStyle == "NSM") nsmPlanGenerator else danielsPlanGenerator
 
     private fun calculateCalories(
         bodyWeight: Double,
@@ -480,6 +165,7 @@ class ScheduleService(
             "EASY", "AR" -> trainingBurn
             "TEMPO", "PACE_RUN" -> trainingBurn
             "INTERVAL" -> trainingBurn
+            "SUB_T" -> trainingBurn
             "LONG" -> trainingBurn
             "RACE" -> trainingBurn
             else -> trainingBurn
@@ -540,17 +226,9 @@ class ScheduleService(
             longRunDay = p.longRunDay,
             bodyWeight = p.bodyWeight,
             targetWeight = p.targetWeight,
+            trainingStyle = p.trainingStyle ?: "DANIELS",
+            recentRaceEvent = p.recentRaceEvent,
+            recentRaceTimeSeconds = p.recentRaceTimeSeconds,
         )
-    }
-
-    private fun toDayOfWeek(day: String): DayOfWeek = when (day.uppercase()) {
-        "MON" -> DayOfWeek.MONDAY
-        "TUE" -> DayOfWeek.TUESDAY
-        "WED" -> DayOfWeek.WEDNESDAY
-        "THU" -> DayOfWeek.THURSDAY
-        "FRI" -> DayOfWeek.FRIDAY
-        "SAT" -> DayOfWeek.SATURDAY
-        "SUN" -> DayOfWeek.SUNDAY
-        else -> throw IllegalArgumentException("Invalid day: $day")
     }
 }

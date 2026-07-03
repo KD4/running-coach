@@ -55,6 +55,9 @@ data class ProfileData(
     val longRunDay: String,
     val bodyWeight: Double,
     val targetWeight: Double? = null,
+    val trainingStyle: String = "DANIELS",
+    val recentRaceEvent: String? = null,
+    val recentRaceTimeSeconds: Int? = null,
 )
 
 // --- Guest 요청 DTO ---
@@ -66,6 +69,9 @@ data class GuestTodayRequest(
     val longRunDay: String,
     val bodyWeight: Double,
     val targetWeight: Double? = null,
+    val trainingStyle: String = "DANIELS",
+    val recentRaceEvent: String? = null,
+    val recentRaceTimeSeconds: Int? = null,
 ) {
     fun toProfileData() = ProfileData(
         goalEvent = goalEvent,
@@ -75,6 +81,9 @@ data class GuestTodayRequest(
         longRunDay = longRunDay,
         bodyWeight = bodyWeight,
         targetWeight = targetWeight,
+        trainingStyle = trainingStyle,
+        recentRaceEvent = recentRaceEvent,
+        recentRaceTimeSeconds = recentRaceTimeSeconds,
     )
 }
 
@@ -86,6 +95,9 @@ data class GuestMonthlyRequest(
     val longRunDay: String,
     val bodyWeight: Double,
     val targetWeight: Double? = null,
+    val trainingStyle: String = "DANIELS",
+    val recentRaceEvent: String? = null,
+    val recentRaceTimeSeconds: Int? = null,
     val year: Int,
     val month: Int,
 ) {
@@ -97,5 +109,8 @@ data class GuestMonthlyRequest(
         longRunDay = longRunDay,
         bodyWeight = bodyWeight,
         targetWeight = targetWeight,
+        trainingStyle = trainingStyle,
+        recentRaceEvent = recentRaceEvent,
+        recentRaceTimeSeconds = recentRaceTimeSeconds,
     )
 }

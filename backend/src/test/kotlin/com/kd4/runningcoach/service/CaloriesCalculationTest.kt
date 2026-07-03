@@ -27,7 +27,12 @@ class CaloriesCalculationTest {
     @BeforeEach
     fun setUp() {
         val mockRepo = Mockito.mock(UserProfileRepository::class.java)
-        service = ScheduleService(mockRepo, PaceCalculator())
+        service = ScheduleService(
+            mockRepo,
+            PaceCalculator(),
+            DanielsPlanGenerator(VdotEngine(), PaceCalculator()),
+            NsmPlanGenerator(VdotEngine()),
+        )
     }
 
     // ──────────────────────────────────────────────
