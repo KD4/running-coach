@@ -10,6 +10,9 @@ data class OnboardingRequest(
     val longRunDay: String,
     val bodyWeight: Double,
     val targetWeight: Double? = null,
+    val trainingStyle: String = "DANIELS",
+    val recentRaceEvent: String? = null,
+    val recentRaceTimeSeconds: Int? = null,
 )
 
 data class ProfileResponse(
@@ -20,6 +23,9 @@ data class ProfileResponse(
     val longRunDay: String,
     val bodyWeight: Double,
     val targetWeight: Double? = null,
+    val trainingStyle: String = "DANIELS",
+    val recentRaceEvent: String? = null,
+    val recentRaceTimeSeconds: Int? = null,
 )
 
 data class ProfileUpdateRequest(
@@ -30,4 +36,7 @@ data class ProfileUpdateRequest(
     val longRunDay: String?,
     val bodyWeight: Double?,
     val targetWeight: Double? = null,
+    val trainingStyle: String? = null,
+    val recentRaceEvent: String? = null,
+    val recentRaceTimeSeconds: Int? = null,
 )

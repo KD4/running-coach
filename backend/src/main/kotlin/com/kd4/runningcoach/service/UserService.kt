@@ -30,6 +30,8 @@ class UserService(
         val existing = userProfileRepository.findByUserId(userId)
         if (existing != null) throw RuntimeException("Profile already exists")
 
+        RaceRecordValidator.validate(request.recentRaceEvent, request.recentRaceTimeSeconds)
+
         val profile = userProfileRepository.save(
             UserProfile(
                 user = user,
@@ -40,6 +42,9 @@ class UserService(
                 longRunDay = request.longRunDay,
                 bodyWeight = request.bodyWeight,
                 targetWeight = request.targetWeight,
+                trainingStyle = request.trainingStyle,
+                recentRaceEvent = request.recentRaceEvent,
+                recentRaceTimeSeconds = request.recentRaceTimeSeconds,
             )
         )
         return profile.toResponse()
@@ -59,6 +64,10 @@ class UserService(
         request.trainingDays?.let { profile.trainingDays = it.joinToString(",") }
         request.longRunDay?.let { profile.longRunDay = it }
         request.bodyWeight?.let { profile.bodyWeight = it }
+        RaceRecordValidator.validate(request.recentRaceEvent, request.recentRaceTimeSeconds)
+        request.trainingStyle?.let { profile.trainingStyle = it }
+        profile.recentRaceEvent = request.recentRaceEvent
+        profile.recentRaceTimeSeconds = request.recentRaceTimeSeconds
         profile.targetWeight = request.targetWeight
 
         userProfileRepository.save(profile)
@@ -116,5 +125,8 @@ class UserService(
         longRunDay = longRunDay,
         bodyWeight = bodyWeight,
         targetWeight = targetWeight,
+        trainingStyle = trainingStyle ?: "DANIELS",
+        recentRaceEvent = recentRaceEvent,
+        recentRaceTimeSeconds = recentRaceTimeSeconds,
     )
 }

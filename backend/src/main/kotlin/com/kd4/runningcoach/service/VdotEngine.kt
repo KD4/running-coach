@@ -1,5 +1,6 @@
 package com.kd4.runningcoach.service
 
+import com.kd4.runningcoach.dto.ProfileData
 import org.springframework.stereotype.Component
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -54,6 +55,14 @@ class VdotEngine {
         iPaceSec = paceAtPercent(vdot, 0.98),
         rPaceSec = paceAtPercent(vdot, 1.10),
     )
+
+    /** 프로필의 유효 기록(최근 기록, 없으면 목표 시간)으로 VDOT 산출 */
+    fun vdotForProfile(data: ProfileData): Double {
+        val hasRecord = data.recentRaceEvent != null && data.recentRaceTimeSeconds != null
+        val event = if (hasRecord) data.recentRaceEvent!! else data.goalEvent
+        val time = if (hasRecord) data.recentRaceTimeSeconds!! else data.goalTimeSeconds
+        return vdotFromRace(raceDistanceMeters(event), time)
+    }
 
     private fun rawVdot(distanceMeters: Double, minutes: Double): Double {
         val velocity = distanceMeters / minutes  // m/min

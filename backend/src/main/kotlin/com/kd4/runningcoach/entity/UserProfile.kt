@@ -39,4 +39,12 @@ class UserProfile(
 
     @Column(nullable = false)
     var notificationHour: Int = 8,
+
+    // 훈련 방법론: "DANIELS" | "NSM". null이면 DANIELS (기존 사용자)
+    var trainingStyle: String? = "DANIELS",
+
+    // 최근 레이스 기록 (페이스 산출 기준). null이면 목표 시간 폴백
+    var recentRaceEvent: String? = null,
+
+    var recentRaceTimeSeconds: Int? = null,
 )
